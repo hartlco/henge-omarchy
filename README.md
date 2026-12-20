@@ -5,12 +5,12 @@ It takes the [official Omarchy ARM64 ISO](https://github.com/omacom/omarchy/rele
 and produces a bootable Henge guest with Hyprland, Quickshell, Henge Helper
 and a Metal graphics path. It runs independently of the Henge checkout.
 
-**Host compatibility** — The output is a Henge installer ZIP. Henge boots a
-Linux kernel and a raw ext4 volume directly. The original bootable ISO is
-only a build input. Henge for iPad build 250 pins the separate Arch image
-and will reject this ZIP. An app integrating Omarchy needs its own pinned
-manifest and a separate machine directory. Keep your existing Arch and Mac
-disks intact.
+**Host compatibility** — Henge boots a Linux kernel and a raw ext4 volume
+directly. The ISO is a build input. In Henge for iPad, choose
+**Machines → Omarchy** and download or import the ZIP that matches the
+app's pinned manifest. Starting with build 254, Henge offers macOS and
+Omarchy. It keeps existing Omarchy disks in `Application Support/Omarchy`
+and leaves older standalone Arch disks untouched.
 
 ## Build
 
@@ -50,8 +50,8 @@ manifest. Disk metadata can change between builds.
 
 Henge Helper starts at the top of the desktop. It provides the Shared
 folder, screenshots, clipboard actions, CPU and memory information, and
-confirmed shutdown. Some labels say **Arch Linux** because this is the
-original Henge ARM helper. Omarchy's own bar is at the bottom.
+confirmed shutdown. Henge supplies the Omarchy helper at boot. Omarchy's
+own bar is at the bottom.
 
 | Action | Shortcut or command |
 | --- | --- |
@@ -141,9 +141,17 @@ installed package list. It compares the kernel, device tree, Henge Helper
 and graphics and video drivers with the pinned Henge image. It needs the
 builder image and cached Henge ZIP and leaves the output untouched.
 
-On macOS, if you have built Henge's Swift installer test executable, run
-`tests/import.sh /path/to/Henge/build/test_arch_installer`. It imports the
-ZIP into a disposable directory and checks the kernel, device tree and disk.
+On macOS, test the ZIP with the Swift installer from the current Henge
+checkout. Run these commands from the builder repository.
+
+```sh
+make -C /path/to/Henge build/test_arch_installer
+tests/import.sh /path/to/Henge/build/test_arch_installer
+```
+
+The test imports into a disposable directory. It checks for the kernel,
+device tree and 8 GiB disk in `Omarchy` and fails if the installer creates
+the retired `ArchLinux` directory.
 
 Boot a fresh copy. Copy [tests/guest.sh](tests/guest.sh) into the attached
 share and run `bash ~/Shared/guest.sh` in a guest terminal. This checks the

@@ -10,7 +10,13 @@ project=$(cd "$(dirname "$0")/.." && pwd)
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/henge-omarchy-import.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 out="$project/build/out"
-"$1" import "$out/installer.json" "$out/Henge-Omarchy-ARM.zip" "$scratch/Machine"
-test -s "$scratch/Machine/ArchLinux/Image"
-test -s "$scratch/Machine/ArchLinux/henge.dtb"
-test "$(stat -f %z "$scratch/Machine/ArchLinux/disk.img")" = 8589934592
+support="$scratch/Machine"
+machine="$support/Omarchy"
+"$1" import "$out/installer.json" "$out/Henge-Omarchy-ARM.zip" "$support"
+if [[ ! -d "$machine" || -e "$support/ArchLinux" ]]; then
+    echo "Expected only the Omarchy machine. Rebuild test_arch_installer from the current Henge checkout." >&2
+    exit 1
+fi
+test -s "$machine/Image"
+test -s "$machine/henge.dtb"
+test "$(stat -f %z "$machine/disk.img")" = 8589934592
