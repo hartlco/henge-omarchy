@@ -1,0 +1,21 @@
+#!/bin/bash
+# Run from a terminal in the guest. The standard Henge checker verifies
+# shader results and rendered pixels as well as identifying the device.
+set -euo pipefail
+pacman -Q omarchy hyprland aquamarine
+if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    echo "This is not the Omarchy Hyprland session. See ~/desktop.log." >&2
+    exit 1
+fi
+hyprctl -j monitors | jq -e '.[] | select(.name == "Henge-1") | {name,width,height,scale}'
+pgrep -u "$UID" -x henge-helper >/dev/null || { echo "Henge helper is not running." >&2; exit 1; }
+pgrep -u "$UID" -x quickshell >/dev/null || { echo "Omarchy shell is not running." >&2; exit 1; }
+echo "Omarchy shell and Henge helper are running."
+henge-helper --probe
+henge-helper --gpu-probe
+if findmnt --mountpoint "$HOME/Shared" --types virtiofs -no FSTYPE,TARGET; then
+    echo "Shared folder mounted."
+else
+    echo "No shared folder attached."
+fi
+henge-gpu --check

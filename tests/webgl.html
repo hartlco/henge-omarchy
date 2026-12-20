@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omarchy on Henge · WebGL 2</title>
+<style>
+  body { max-width: 46rem; margin: 6vw auto; padding: 0 6vw; background: #191d2c; color: #eef0ff; font: 1rem/1.6 sans-serif }
+  h1 { font-size: 1.5rem; margin-bottom: .3em }
+  canvas { display: block; width: 100%; aspect-ratio: 2; border-radius: .55rem; margin: 1.25rem 0 }
+  output { color: #68e2b9; font-weight: bold }
+  output.failed { color: #ffa8ab }
+  code { color: #c4c6ec; overflow-wrap: anywhere }
+</style>
+<h1>Omarchy on Henge</h1>
+<output>Checking WebGL 2…</output>
+<canvas width="640" height="320"></canvas>
+<code></code>
+<p>Rotate the display or resize Firefox to check the surface again.</p>
+<script>
+"use strict";
+const canvas = document.querySelector("canvas");
+const result = document.querySelector("output");
+const gl = canvas.getContext("webgl2", {antialias: false});
+function fail(message) {
+  result.className = "failed";
+  result.textContent = "FAIL · " + message;
+  throw new Error(message);
+}
+if (!gl) fail("WebGL 2 is unavailable");
+canvas.addEventListener("webglcontextlost", () => fail("WebGL context lost"));
+const ext = gl.getExtension("WEBGL_debug_renderer_info");
+document.querySelector("code").textContent = gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+
+const program = gl.createProgram();
+function shader(type, source) {
+  const part = gl.createShader(type);
+  gl.shaderSource(part, "#version 300 es\n" + source);
+  gl.compileShader(part);
+  if (!gl.getShaderParameter(part, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(part));
+  gl.attachShader(program, part);
+}
+shader(gl.VERTEX_SHADER, 'void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(2.0 * p - 1.0, 0, 1); }');
+shader(gl.FRAGMENT_SHADER, 'precision highp float; uniform vec2 size; out vec4 color; void main() { color = vec4(gl_FragCoord.xy / size, 0.8, 1.0); }');
+gl.linkProgram(program);
+if (!gl.getProgramParameter(program, gl.LINK_STATUS)) fail(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const size = gl.getUniformLocation(program, "size");
+let runs = 0;
+function check() {
+  const width = canvas.width = Math.max(2, Math.min(1280, Math.round(canvas.clientWidth * devicePixelRatio)));
+  const height = canvas.height = Math.floor(width / 2);
+  gl.viewport(0, 0, width, height);
+  gl.uniform2f(size, width, height);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const pixel = new Uint8Array(4);
+  for (const x of [0, width >> 1, width - 1]) {
+    for (const y of [0, height >> 1, height - 1]) {
+      gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      const expected = [255 * (x + .5) / width, 255 * (y + .5) / height, 204, 255];
+      if (gl.getError() || pixel.some((value, i) => Math.abs(value - expected[i]) > 2))
+        fail("Unexpected pixel at " + x + ", " + y);
+    }
+  }
+  result.textContent = "PASS · WebGL 2 · 9 pixels verified · " + width + " × " + height + " · Run " + (++runs);
+}
+window.addEventListener("resize", check);
+check();
+</script>
+</html>

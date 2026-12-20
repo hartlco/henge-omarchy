@@ -1,0 +1,18 @@
+#!/bin/bash
+# Called once by the compositor after the Wayland socket is live.
+set -eu
+dbus-update-activation-environment --systemd --all
+henge-display --watch &
+henge-helper &
+# Skip the hardware installer and its startup cover. The normal Omarchy
+# shell still owns the wallpaper, launcher, workspaces and status bar.
+printf '%s\n' "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" \
+    > "$HOME/.local/state/omarchy/background-intro.session-id"
+# Each Quickshell layer can otherwise create a 4096x4096 texture atlas.
+# Keep the Qt Quick renderer on OpenGL through Zink and bound its caches.
+# Present the mostly static Qt layers synchronously. Asynchronous Zink
+# presentation can hold old swapchains across multiple orientation changes.
+export ZINK_DEBUG=quiet,flushsync
+export QSG_RENDER_LOOP=basic QSG_NO_DEPTH_BUFFER=1 QSG_NO_STENCIL_BUFFER=1
+export QSG_ATLAS_WIDTH=1024 QSG_ATLAS_HEIGHT=1024
+exec omarchy-launch-shell

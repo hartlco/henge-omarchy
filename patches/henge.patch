@@ -1,0 +1,86 @@
+--- a/usr/local/bin/henge-video
++++ b/usr/local/bin/henge-video
+@@ -41,12 +41,12 @@
+     fail 'Choose an 8-bit H.264 or HEVC movie. Other formats can use regular FFmpeg.'
+ [[ $w =~ ^[0-9]+$ && $h =~ ^[0-9]+$ ]] && (( w > 0 && h > 0 && w <= 4096 && h <= 2304 )) ||
+     fail 'The input resolution is outside the hardware range.'
+-filters=()
++scale=
+ if [[ -n $height ]] && (( height != h )); then
+     w=$(( (w * height + h) / (2 * h) * 2 ))
+     h=$height
+     (( w >= 16 && w <= 4096 )) || fail 'Choose a smaller output size.'
+-    filters=(-vf "scale_vaapi=w=$w:h=$h:format=nv12")
++    scale="scale_vaapi=w=$w:h=$h:format=nv12"
+ fi
+ tag=avc1
+ if [[ $codec == hevc ]]; then
+@@ -59,18 +59,66 @@
+ sound=(-c:a copy)
+ if [[ -n $audio && $audio != aac ]]; then sound=(-c:a aac -b:a 160k); fi
+ 
++# Some hosts expose VideoToolbox encoding and Metal scaling without
++# hardware decode. Negotiate each step instead of passing CPU frames
++# straight to scale_vaapi. Keep the full hardware path when available.
++profiles=$(vainfo --display drm --device "$device" 2>/dev/null) || fail 'Cannot query Henge video support.'
++supports() {
++    local profile=H264
++    [[ $1 == hevc ]] && profile=HEVC
++    grep -Eq "VAProfile$profile[^:]*:[[:space:]]*VAEntrypoint$2" <<< "$profiles"
++}
++decode=(-hwaccel vaapi -hwaccel_device henge -hwaccel_output_format vaapi)
++encode=(-c:v "${codec}_vaapi")
++if ! supports "$source" VLD; then
++    echo "Using software $source decoding on this host." >&2
++    decode=()
++fi
++
++# An encoder-only simulator can advertise HEVC yet omit the parameter
++# sets needed to play its output. Check one tiny frame before a long job.
++encoder_works() {
++    supports "$codec" EncSlice || return 1
++    if [[ $codec == hevc ]] && ! supports hevc VLD; then
++        ffmpeg -v error -nostdin -init_hw_device "vaapi=henge:$device" -filter_hw_device henge \
++            -f lavfi -i color=size=320x192 -vf format=nv12,hwupload -frames:v 1 \
++            -c:v hevc_vaapi -f hevc - |
++            ffmpeg -v error -nostdin -xerror -f hevc -i - -frames:v 1 -f null -
++    fi
++}
++if ! encoder_works 2>/dev/null; then
++    echo "Using software $codec encoding on this host." >&2
++    if [[ $codec == hevc ]]; then
++        encode=(-c:v libx265 -preset ultrafast -x265-params log-level=error)
++    else
++        encode=(-c:v libx264 -preset ultrafast)
++    fi
++fi
++chain=()
++if (( ! ${#decode[@]} )) && [[ -n $scale || ${encode[1]} == *_vaapi ]]; then
++    chain+=(format=nv12 hwupload)
++fi
++if [[ -n $scale ]]; then chain+=("$scale"); fi
++if [[ ${encode[1]} != *_vaapi ]] && (( ${#decode[@]} || ${#chain[@]} )); then
++    chain+=(hwdownload format=nv12 format=yuv420p)
++fi
++filters=()
++if (( ${#chain[@]} )); then filters=(-vf "$(IFS=,; echo "${chain[*]}")"); fi
++
+ tmp=$(mktemp --tmpdir="$(dirname -- "$out")" .henge-video-XXXXXXXX.mp4)
+ child=
+ trap 'rm -f -- "$tmp"' EXIT
+ trap 'if [[ -n $child ]]; then kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; fi; exit 130' INT TERM
+ ffmpeg -v error -nostdin -xerror -y -init_hw_device "vaapi=henge:$device" \
+-    -hwaccel vaapi -hwaccel_device henge -hwaccel_output_format vaapi -noautorotate -i "$input" \
+-    -map 0:v:0 -map '0:a:0?' "${filters[@]}" -c:v "${codec}_vaapi" -tag:v "$tag" -b:v "${kbps}k" \
++    -filter_hw_device henge "${decode[@]}" -noautorotate -i "$input" \
++    -map 0:v:0 -map '0:a:0?' "${filters[@]}" "${encode[@]}" -tag:v "$tag" -b:v "${kbps}k" \
+     "${sound[@]}" "$tmp" &
+ child=$!
+ wait "$child"
+ child=
+ [[ -s $tmp ]] || fail 'FFmpeg returned an empty file.'
++ffmpeg -v error -nostdin -xerror -i "$tmp" -map 0:v:0 -frames:v 1 -f null - ||
++    fail 'The first video frame is unreadable. No output was saved.'
+ mv -nT -- "$tmp" "$out"
+ [[ ! -e $tmp ]] || fail 'The destination already exists. Choose a new name.'
+ trap - EXIT

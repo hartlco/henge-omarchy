@@ -1,0 +1,23 @@
+# Henge boots a fixed 8 GiB direct-root volume. Keep the desktop's actual
+# pacman dependencies. Do not copy Omarchy's UEFI installer or laptop firmware.
+base sudo e2fsprogs archlinuxarm-keyring omarchy-keyring
+omarchy omarchy-settings hyprland hyprland-guiutils
+quickshell qt6-declarative qt6-wayland qt6-multimedia qt6-svg qt6-imageformats qtengine
+xdg-desktop-portal-gtk xdg-desktop-portal-hyprland xdg-terminal-exec xdg-user-dirs
+omarchy-screensaver hyprpicker hyprsunset
+adwaita-cursors adwaita-icon-theme gnome-themes-extra noto-fonts noto-fonts-emoji
+ttf-jetbrains-mono-nerd-basic maplemono-nf-cn-basic
+alsa-utils pipewire pipewire-alsa pipewire-pulse wireplumber rtkit pamixer
+ffmpeg ffmpegthumbnailer mpv grim slurp imagemagick
+networkmanager wl-clipboard wtype socat
+lua jq expac pacman-contrib git unzip less man-db
+bash-completion bat btop fastfetch eza fd fzf ripgrep starship zoxide tmux
+foot neovim omarchy-nvim xorg-xwayland xorg-xrandr
+# Henge helper buttons, recovery desktop and graphics diagnostics.
+firefox fuzzel gtk-layer-shell thunar mousepad labwc swaybg
+wayland-utils vulkan-tools libva-utils mesa-utils vulkan-icd-loader
+# Omarchy apps and the tools behind the stock key bindings.
+folio herdr omaview omawrite omacalc omasnap omacut omarchy-power-profiles-daemon
+gvfs udisks2 qrencode libsecret gnome-keyring
+base-devel yay mise-bin lazygit tldr tree-sitter-cli
+fcitx5 fcitx5-gtk fcitx5-qt woff2-font-awesome

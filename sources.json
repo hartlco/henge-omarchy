@@ -1,0 +1,50 @@
+{
+  "omarchy": {
+    "version": "4.6.1",
+    "url": "https://iso.omarchy.org/omarchy-4.6.1-aarch64.iso",
+    "sha256": "22a8bed537f8983c06c2ce262f73810ea6f382ffd48807b1df221e48e2f0c37d",
+    "bytes": 5991102464
+  },
+  "henge": {
+    "version": "arch-1.0.0-2",
+    "url": "https://github.com/hartlco/Henge/releases/download/arch-1.0.0-2/Henge-Arch-Linux-ARM.zip",
+    "sha256": "9843038215011703a0e3444853ed6e3ac79765768173fc403200de2e0599b61c",
+    "bytes": 427701574
+  },
+  "hyprland": {
+    "version": "0.57.2",
+    "url": "https://codeload.github.com/hyprwm/Hyprland/tar.gz/refs/tags/v0.57.2",
+    "file": "Hyprland-v0.57.2.tar.gz",
+    "sha256": "0cdb163cb560bef78b24a9b54d23a5ebe96028a614eb215ea13ecfcc82d305fb"
+  },
+  "aquamarine": {
+    "version": "0.16.0",
+    "url": "https://codeload.github.com/hyprwm/aquamarine/tar.gz/refs/tags/v0.16.0",
+    "file": "aquamarine-v0.16.0.tar.gz",
+    "sha256": "42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c"
+  },
+  "glaze": {
+    "version": "7.2.0",
+    "url": "https://codeload.github.com/stephenberry/glaze/tar.gz/refs/tags/v7.2.0",
+    "file": "glaze-v7.2.0.tar.gz",
+    "sha256": "17dba19ae63ae48f94994f00d49d5cb3c8f1306db1046c534c4828662490b7d4"
+  },
+  "udis86": {
+    "version": "5336633af70f3917760a6d441ff02d93477b0c86",
+    "url": "https://codeload.github.com/canihavesomecoffee/udis86/tar.gz/5336633af70f3917760a6d441ff02d93477b0c86",
+    "file": "udis86-5336633af70f3917760a6d441ff02d93477b0c86.tar.gz",
+    "sha256": "2f459fafa19535ef1be417bf7614e4f92475e5787d7ba76df20287cc29d1b5a9"
+  },
+  "hyprwayland-scanner": {
+    "version": "0.4.6",
+    "url": "https://codeload.github.com/hyprwm/hyprwayland-scanner/tar.gz/refs/tags/v0.4.6",
+    "file": "hyprwayland-scanner-v0.4.6.tar.gz",
+    "sha256": "05f55fd1a20d8ca81b5030980fdb7c87147749230145bdb3745af2741d617f5c"
+  },
+  "hyprland-protocols": {
+    "version": "0.8.0",
+    "url": "https://codeload.github.com/hyprwm/hyprland-protocols/tar.gz/refs/tags/v0.8.0",
+    "file": "hyprland-protocols-v0.8.0.tar.gz",
+    "sha256": "e41ab206d89259fdf2059fdc523c39133e23ed9efa8b0ef0de9aeed61be96e72"
+  }
+}

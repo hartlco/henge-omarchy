@@ -1,0 +1,51 @@
+--- a/include/aquamarine/allocator/Allocator.hpp
++++ b/include/aquamarine/allocator/Allocator.hpp
+@@ -17,6 +17,7 @@
+     enum eAllocatorType {
+         AQ_ALLOCATOR_TYPE_GBM = 0,
+         AQ_ALLOCATOR_TYPE_DRM_DUMB,
++        AQ_ALLOCATOR_TYPE_HENGE,
+     };
+ 
+     class IAllocator {
+--- a/src/backend/Backend.cpp
++++ b/src/backend/Backend.cpp
+@@ -14,6 +14,7 @@
+ #include <unistd.h>
+ 
+ #include "Logger.hpp"
++#include "HengeAllocator.hpp"
+ 
+ using namespace Hyprutils::Memory;
+ using namespace Hyprutils::OS;
+@@ -159,7 +160,17 @@
+         return failed;
+     });
+ 
+-    // TODO: obviously change this when (if) we add different allocators.
++    // A direct Henge session still needs libseat and libinput, even
++    // though its display is a UIO device rather than a KMS connector.
++    if (implementations.size() == 1 && implementations.front()->type() == AQ_BACKEND_HEADLESS) {
++        session = CSession::attempt(self.lock());
++        if (!session) {
++            log(AQ_LOG_CRITICAL, "Henge: could not open the local seat");
++            return false;
++        }
++        primaryAllocator = makeShared<CHengeAllocator>(self);
++    }
++
+     for (auto const& b : implementations) {
+         if (b->drmFD() >= 0) {
+             auto fd = reopenDRMNode(b->drmFD());
+--- a/src/backend/Headless.cpp
++++ b/src/backend/Headless.cpp
+@@ -151,7 +151,8 @@
+ }
+ 
+ void Aquamarine::CHeadlessBackend::onReady() {
+-    ;
++    if (backend->primaryAllocator && backend->primaryAllocator->type() == AQ_ALLOCATOR_TYPE_HENGE)
++        createOutput("Henge-1");
+ }
+ 
+ std::vector<SDRMFormat> Aquamarine::CHeadlessBackend::getRenderFormats() {

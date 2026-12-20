@@ -1,0 +1,43 @@
+#!/bin/bash
+set -eu
+export PATH=/usr/local/bin:/usr/bin OMARCHY_PATH=/usr/share/omarchy
+export XDG_SESSION_TYPE=wayland LIBSEAT_BACKEND=logind
+export XCURSOR_THEME=Adwaita XCURSOR_SIZE=24
+export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+if zone=$(henge-helper --timezone); then export TZ="$zone"; fi
+if [[ -r /dev/henge-video ]]; then export LIBVA_DRIVER_NAME=henge; fi
+henge-helper --probe || { echo "Henge Metal display required"; exit 1; }
+export HENGE_METAL=1
+if [[ ! -e "$HOME/.config/henge-software-gl" ]] && henge-helper --gpu-probe; then
+    export HENGE_OPENGL=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink
+    export LIBGL_KOPPER_DRI2=1 ZINK_DEBUG=quiet __GLX_VENDOR_LIBRARY_NAME=henge
+    export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/local/lib/henge/gl/share/glvnd/egl_vendor.d/50_henge.json
+fi
+
+if [[ ${HENGE_OPENGL:-} == 1 && ! -e "$HOME/.config/henge-recovery" ]]; then
+    # Hyprland imports ordinary Wayland client buffers. Only Henge's
+    # wlroots recovery session understands direct Metal surface tokens.
+    export HENGE_VK_COPY=1
+    # Upstream's template generator needs /dev/fd, available after boot.
+    if [[ ! -s "$HOME/.local/state/omarchy/current/theme.name" ]]; then
+        mkdir -p "$HOME/.config/omarchy/themes"
+        OMARCHY_THEME_HEADLESS=1 omarchy-theme-set "$(omarchy-theme-default)"
+    fi
+    henge-display
+    # The resize watcher tracks exactly this instance through pidfd_open.
+    # Run it once so a failed session can switch to recovery without a loop.
+    if (export HENGE_COMPOSITOR_PID=$BASHPID; exec /usr/local/lib/henge/omarchy/Hyprland); then
+        henge-helper --disconnect
+        exit 0
+    fi
+    echo "Omarchy session failed. Opening the Henge recovery desktop."
+    henge-helper --disconnect
+    unset HENGE_VK_COPY
+fi
+
+export XDG_CURRENT_DESKTOP=labwc XDG_SESSION_DESKTOP=labwc
+export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 WLR_BACKENDS=headless,libinput
+export WLR_HEADLESS_OUTPUTS=1 WLR_SCENE_DISABLE_DIRECT_SCANOUT=1
+exec /usr/lib/ld-linux-aarch64.so.1 --library-path /usr/local/lib/henge /usr/bin/labwc

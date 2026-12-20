@@ -1,0 +1,12 @@
+[Unit]
+Description=Initialize the local Omarchy and Arch Linux ARM package keyrings
+ConditionPathExists=!/var/lib/henge/keyring-ready
+After=local-fs.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate archlinuxarm omarchy
+ExecStart=/usr/bin/touch /var/lib/henge/keyring-ready
+TimeoutStartSec=5min
+[Install]
+WantedBy=multi-user.target

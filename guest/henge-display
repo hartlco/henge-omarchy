@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+state="$XDG_RUNTIME_DIR/henge-mode"
+apply() {
+    local w=$1 h=$2 scale=$3
+    [[ "$w" =~ ^[0-9]+$ && "$h" =~ ^[0-9]+$ && "$scale" =~ ^[12]$ ]] || return 1
+    if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+        hyprctl eval "hl.monitor({ output = 'Henge-1', mode = '${w}x${h}@60', position = 'auto', scale = $scale })"
+    fi
+    printf '%s %s %s\n' "$w" "$h" "$scale" > "$state.next"
+    mv "$state.next" "$state"
+}
+if [[ ${1:-} == --watch ]]; then
+    /usr/local/lib/henge/viewport --watch | while read -r w h scale; do
+        if [[ $(cat "$state" 2>/dev/null || true) != "$w $h $scale" ]]; then
+            apply "$w" "$h" "$scale"
+        fi
+    done
+else
+    read -r w h scale < <(/usr/local/lib/henge/viewport || echo "1280 864 1")
+    apply "$w" "$h" "$scale"
+fi

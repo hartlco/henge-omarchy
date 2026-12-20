@@ -1,0 +1,7 @@
+# Run only from the local console. A failed session drops to a shell so it
+# cannot loop forever on an incompatible host or after a guest upgrade.
+if [[ $(tty) == /dev/tty1 && -z $WAYLAND_DISPLAY ]]; then
+    /usr/local/bin/henge-session > "$HOME/desktop.log" 2>&1
+    printf '\nSee ~/desktop.log for the session log. Type exit to restart.\n'
+fi
+[[ -f ~/.bashrc ]] && . ~/.bashrc

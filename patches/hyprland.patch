@@ -1,0 +1,287 @@
+--- a/src/Compositor.cpp
++++ b/src/Compositor.cpp
+@@ -318,12 +318,8 @@
+     option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_HEADLESS;
+     option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_MANDATORY;
+     implementations.emplace_back(option);
+-    option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_DRM;
+-    option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_IF_AVAILABLE;
+-    implementations.emplace_back(option);
+-    option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_WAYLAND;
+-    option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_FALLBACK;
+-    implementations.emplace_back(option);
++    // The private Aquamarine backend owns Henge's output and the seat.
++    // The emulated simpledrm console is not the Apple GPU.
+ 
+     m_aqBackend = CBackend::create(implementations, options);
+ 
+@@ -925,8 +921,7 @@
+     if (!m_watchdogWriteFd.isValid() && !*PNOWATCHDOG)
+         Notification::overlay()->addNotification(I18n::i18nEngine()->localize(I18n::TXT_KEY_NOTIF_NO_WATCHDOG), CHyprColor{1.0, 0.1, 0.1, 1.0}, 15000, ICON_WARNING);
+ 
+-    if (!g_pHyprRenderer->fp16Supported())
+-        Notification::overlay()->addNotification(I18n::i18nEngine()->localize(I18n::TXT_KEY_NOTIF_NO_FP16), CHyprColor{}, 12000, ICON_WARNING);
++    // The Henge output is always 8-bit SDR. Keep the FP16 capability log only.
+ 
+     if (m_safeMode)
+         openSafeModeBox();
+--- a/src/protocols/ImageCopyCapture.cpp
++++ b/src/protocols/ImageCopyCapture.cpp
+@@ -81,22 +81,26 @@
+     for (DRMFormat format : formats) {
+         m_resource->sendShmFormat(NFormatUtils::drmToShm(format));
+ 
+-        auto     modifiers = g_pHyprRenderer->getDRMFormatModifiers(format);
+-
+-        wl_array modsArr;
+-        wl_array_init(&modsArr);
+-        if (const auto PMODIFIERS = sc<uint64_t*>(wl_array_add(&modsArr, modifiers.size() * sizeof(uint64_t))))
+-            std::ranges::copy(modifiers, PMODIFIERS);
+-        m_resource->sendDmabufFormat(format, &modsArr);
+-        wl_array_release(&modsArr);
+-    }
+-
+-    dev_t           device    = PROTO::linuxDma->getMainDevice();
+-    struct wl_array deviceArr = {
+-        .size = sizeof(device),
+-        .data = sc<void*>(&device),
+-    };
+-    m_resource->sendDmabufDevice(&deviceArr);
++        if (PROTO::linuxDma) {
++            auto     modifiers = g_pHyprRenderer->getDRMFormatModifiers(format);
++
++            wl_array modsArr;
++            wl_array_init(&modsArr);
++            if (const auto PMODIFIERS = sc<uint64_t*>(wl_array_add(&modsArr, modifiers.size() * sizeof(uint64_t))))
++                std::ranges::copy(modifiers, PMODIFIERS);
++            m_resource->sendDmabufFormat(format, &modsArr);
++            wl_array_release(&modsArr);
++        }
++    }
++
++    if (PROTO::linuxDma) {
++        dev_t           device    = PROTO::linuxDma->getMainDevice();
++        struct wl_array deviceArr = {
++            .size = sizeof(device),
++            .data = sc<void*>(&device),
++        };
++        m_resource->sendDmabufDevice(&deviceArr);
++    }
+ 
+     m_bufferSize = m_session->bufferSize();
+     m_resource->sendBufferSize(m_bufferSize.x, m_bufferSize.y);
+@@ -308,21 +312,23 @@
+ 
+     m_sessionResource->sendShmFormat(NFormatUtils::drmToShm(format));
+ 
+-    auto     modifiers = g_pHyprRenderer->getDRMFormatModifiers(format);
+-
+-    wl_array modsArr;
+-    wl_array_init(&modsArr);
+-    if (const auto PMODIFIERS = sc<uint64_t*>(wl_array_add(&modsArr, modifiers.size() * sizeof(uint64_t))))
+-        std::ranges::copy(modifiers, PMODIFIERS);
+-    m_sessionResource->sendDmabufFormat(format, &modsArr);
+-    wl_array_release(&modsArr);
+-
+-    dev_t           device    = PROTO::linuxDma->getMainDevice();
+-    struct wl_array deviceArr = {
+-        .size = sizeof(device),
+-        .data = sc<void*>(&device),
+-    };
+-    m_sessionResource->sendDmabufDevice(&deviceArr);
++    if (PROTO::linuxDma) {
++        auto     modifiers = g_pHyprRenderer->getDRMFormatModifiers(format);
++
++        wl_array modsArr;
++        wl_array_init(&modsArr);
++        if (const auto PMODIFIERS = sc<uint64_t*>(wl_array_add(&modsArr, modifiers.size() * sizeof(uint64_t))))
++            std::ranges::copy(modifiers, PMODIFIERS);
++        m_sessionResource->sendDmabufFormat(format, &modsArr);
++        wl_array_release(&modsArr);
++
++        dev_t           device    = PROTO::linuxDma->getMainDevice();
++        struct wl_array deviceArr = {
++            .size = sizeof(device),
++            .data = sc<void*>(&device),
++        };
++        m_sessionResource->sendDmabufDevice(&deviceArr);
++    }
+ 
+     m_bufferSize = m_session->bufferSize();
+     m_sessionResource->sendBufferSize(m_bufferSize.x, m_bufferSize.y);
+--- a/src/protocols/ToplevelExport.cpp
++++ b/src/protocols/ToplevelExport.cpp
+@@ -1,4 +1,5 @@
+ #include "ToplevelExport.hpp"
++#include "LinuxDMABUF.hpp"
+ #include "../Compositor.hpp"
+ #include "ForeignToplevelWlr.hpp"
+ #include "../managers/screenshare/ScreenshareManager.hpp"
+@@ -91,7 +92,7 @@
+     const auto stride = minStride(PSHMINFO, bufSize.x);
+     m_resource->sendBuffer(NFormatUtils::drmToShm(format), bufSize.x, bufSize.y, stride);
+ 
+-    if LIKELY (format != DRM_FORMAT_INVALID)
++    if (PROTO::linuxDma && format != DRM_FORMAT_INVALID)
+         m_resource->sendLinuxDmabuf(format, bufSize.x, bufSize.y);
+ 
+     m_resource->sendBufferDone();
+--- a/src/protocols/Screencopy.cpp
++++ b/src/protocols/Screencopy.cpp
+@@ -1,4 +1,5 @@
+ #include "Screencopy.hpp"
++#include "LinuxDMABUF.hpp"
+ #include "../managers/screenshare/ScreenshareManager.hpp"
+ #include "core/Output.hpp"
+ #include "../render/Renderer.hpp"
+@@ -93,7 +94,7 @@
+     m_resource->sendBuffer(NFormatUtils::drmToShm(format), bufSize.x, bufSize.y, stride);
+ 
+     if (m_resource->version() >= 3) {
+-        if LIKELY (format != DRM_FORMAT_INVALID)
++        if (PROTO::linuxDma && format != DRM_FORMAT_INVALID)
+             m_resource->sendLinuxDmabuf(format, bufSize.x, bufSize.y);
+ 
+         m_resource->sendBufferDone();
+--- a/src/protocols/LayerShell.cpp
++++ b/src/protocols/LayerShell.cpp
+@@ -264,7 +264,13 @@
+     }
+ 
+     SURF->m_role = makeShared<CLayerShellRole>(RESOURCE);
+-    Desktop::View::CLayerSurface::create(RESOURCE);
++    const auto LAYER = Desktop::View::CLayerSurface::create(RESOURCE);
++
++    // An overlay can omit its output and let the compositor choose. Send
++    // that output's scale before configure, so Qt doesn't allocate a second
++    // full swapchain on the first frame at the fallback output scale.
++    if (!PMONITOR && LAYER)
++        PMONITOR = LAYER->m_monitor.lock();
+ 
+     if (PMONITOR) {
+         const auto PSURFACE = Desktop::View::CWLSurface::fromResource(SURF);
+--- a/src/desktop/view/WLSurface.cpp
++++ b/src/desktop/view/WLSurface.cpp
+@@ -215,6 +215,18 @@
+     if (m_resource.expired() || !m_resource->good())
+         return;
+ 
++    // Quickshell backs each overlay with several full-screen buffers,
++    // including the transparent area around the menu. Leave the native
++    // resolution to applications, panels, Henge Helper and the final output.
++    if (const auto layer = CLayerSurface::fromView(m_view.lock()); layer && scale > 1.F) {
++        const auto& name = layer->m_namespace;
++        if (name == "omarchy-background")
++            scale = 1.F;
++        else if (name == "omarchy-menu" || name == "omarchy-dock-apps" || name == "omarchy-image-selector" || name == "omarchy-clipboard" ||
++                 name == "omarchy-emojis" || name == "omarchy-reminders" || name == "omarchy-network-qr" || name == "omarchy-osd")
++            scale = std::min(scale, 1.5F);
++    }
++
+     m_resource->sendPreferredScale(sc<uint32_t>(std::ceil(scale)));
+     PROTO::fractional->sendScale(m_resource.lock(), scale);
+ }
+--- a/src/output/Monitor.cpp
++++ b/src/output/Monitor.cpp
+@@ -2637,13 +2637,17 @@
+         return true;
+     }
+ 
+-    if (OPTIONS.format == m_owner->m_drmFormat && OPTIONS.scanout && OPTIONS.length == 3 && OPTIONS.size == MODE->pixelSize)
++    // Henge reads back synchronously before commit and maintains its own
++    // display texture. One slot avoids two extra Retina textures and lets
++    // the damage ring skip re-rendering the previous two frames' damage.
++    const auto length = m_owner->m_name == "Henge-1" ? 1U : 3U;
++    if (OPTIONS.format == m_owner->m_drmFormat && OPTIONS.scanout && OPTIONS.length == length && OPTIONS.size == MODE->pixelSize)
+         return true;
+ 
+     auto options    = OPTIONS;
+     options.format  = m_owner->m_drmFormat;
+     options.scanout = true;
+-    options.length  = 3;
++    options.length  = length;
+     options.size    = MODE->pixelSize;
+     return m_owner->m_output->swapchain->reconfigure(options);
+ }
+--- a/src/output/MonitorResources.cpp
++++ b/src/output/MonitorResources.cpp
+@@ -30,7 +30,10 @@
+         },
+         prepareWorkBufferRelease, std::numeric_limits<uint64_t>::max()),
+     m_sizedWorkBuffers([this] { return g_pHyprRenderer->createFB(std::format("Monitor {} sized workbuffer", m_monitor->m_name)); }, prepareWorkBufferRelease) {
+-    initFB(m_blurFB);
++    // Respect the current blur setting now, instead of allocating a
++    // full-size blur target and depth/stencil attachment on each resize.
++    refreshBlurFB();
++    m_blurFB->setImageDescription(m_imageDescription);
+     monitor->m_blurFBDirty = true;
+     m_sceneResources       = makeShared<Render::CSceneResources>(monitor);
+ }
+--- a/src/render/OpenGL.cpp
++++ b/src/render/OpenGL.cpp
+@@ -166,7 +166,10 @@
+ 
+     attrs.push_back(EGL_NONE);
+ 
+-    m_eglDisplay = m_proc.eglGetPlatformDisplayEXT(gbm ? EGL_PLATFORM_GBM_KHR : EGL_PLATFORM_DEVICE_EXT, gbm ? m_gbmDevice : m_eglDevice, attrs.data());
++    if (m_drmFD < 0)
++        m_eglDisplay = m_proc.eglGetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
++    else
++        m_eglDisplay = m_proc.eglGetPlatformDisplayEXT(gbm ? EGL_PLATFORM_GBM_KHR : EGL_PLATFORM_DEVICE_EXT, gbm ? m_gbmDevice : m_eglDevice, attrs.data());
+     if (m_eglDisplay == EGL_NO_DISPLAY)
+         RASSERT(false, "EGL: failed to create a platform display");
+ 
+@@ -338,7 +341,12 @@
+     RASSERT(eglBindAPI(EGL_OPENGL_ES_API) != EGL_FALSE, "Couldn't bind to EGL's opengl ES API. This means your gpu driver f'd up. This is not a hyprland issue.");
+ 
+     bool success = false;
+-    if (EGLEXTENSIONS.contains("EXT_platform_device") || !m_proc.eglQueryDevicesEXT || !m_proc.eglQueryDeviceStringEXT) {
++    if (m_drmFD < 0) {
++        initEGL(false);
++        success = true;
++        const auto* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
++        RASSERT(renderer && std::string_view(renderer).contains("Henge Metal"), "Expected the Henge Zink renderer");
++    } else if (EGLEXTENSIONS.contains("EXT_platform_device") || !m_proc.eglQueryDevicesEXT || !m_proc.eglQueryDeviceStringEXT) {
+         m_eglDevice = eglDeviceFromDRMFD(m_drmFD);
+ 
+         if (m_eglDevice != EGL_NO_DEVICE_EXT) {
+--- a/src/render/gl/GLRenderbuffer.cpp
++++ b/src/render/gl/GLRenderbuffer.cpp
+@@ -32,6 +32,12 @@
+ CGLRenderbuffer::CGLRenderbuffer(SP<Aquamarine::IBuffer> buffer, uint32_t format) : IRenderbuffer(buffer, format) {
+     g_pHyprOpenGL->makeEGLCurrent();
+     CFramebufferBindingGuard bindings{g_pHyprOpenGL};
++    if (buffer->type() == Aquamarine::BUFFER_TYPE_MISC) {
++        m_framebuffer = makeShared<CGLFramebuffer>("Henge");
++        m_good = m_framebuffer->alloc(buffer->size.x, buffer->size.y, DRM_FORMAT_ABGR8888);
++        m_listeners.destroyBuffer = buffer->events.destroy.listen([this] { g_pHyprRenderer->onRenderbufferDestroy(this); });
++        return;
++    }
+     auto                     dma = buffer->dmabuf();
+ 
+     m_image = g_pHyprOpenGL->createEGLImage(dma);
+--- a/src/render/GLRenderer.cpp
++++ b/src/render/GLRenderer.cpp
+@@ -25,6 +25,7 @@
+ #include "Renderer.hpp"
+ #include "./gl/GLElementRenderer.hpp"
+ #include "./gl/GLFramebuffer.hpp"
++#include "HengeOutput.hpp"
+ #include "./gl/GLTexture.hpp"
+ #include "./gl/blur/Factory.hpp"
+ #include "./gl/blur/Provider.hpp"
+@@ -135,6 +136,14 @@
+         .finalDamage = m_context.m_data.damage,
+     };
+ 
++    if (mode == RENDER_MODE_NORMAL && PMONITOR->m_name == "Henge-1") {
++        static Henge::Display display;
++        const auto fb = m_context.m_currentRenderbuffer->getFB();
++        CFramebufferBindingGuard bindings{g_pHyprOpenGL};
++        g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, GLFB(fb)->getFBID());
++        display.present(fb->m_size.x, fb->m_size.y, result.finalDamage);
++    }
++
+     if (mode == RENDER_MODE_NORMAL)
+         PMONITOR->m_output->state->setBuffer(m_context.m_currentBuffer);
+ 
