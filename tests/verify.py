@@ -1,4 +1,6 @@
 """Verify the shipped ZIP in an offline Docker volume. Run with make verify."""
+import gzip
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -35,6 +37,26 @@ def verify_packages(disk, listing, lock):
         if packages[name].rsplit("-", 1)[0] != lock[name]["version"]:
             raise ValueError(f"{name} package is out of sync with sources.json")
     print(f"Checked {len(packages)} installed packages.")
+    return packages
+
+
+def verify_desktop(disk, version):
+    # The boot overlay checks the same records before touching the desktop.
+    # A patch accidentally applied during assembly would disable that overlay.
+    mtree = debugfs(disk, f"cat /var/lib/pacman/local/omarchy-{version}/mtree")
+    digests = dict(re.findall(rb"^\.(\S+) .*? sha256digest=([0-9a-f]{64})\b",
+                              gzip.decompress(mtree), re.MULTILINE))
+    for path in ("/usr/share/omarchy/shell/Ui/OverlayWindow.qml",
+                 "/usr/share/omarchy/shell/plugins/background/Background.qml",
+                 "/usr/share/omarchy/shell/services/BackgroundIntro.qml",
+                 "/usr/share/omarchy/shell/plugins/notifications/Service.qml",
+                 "/usr/bin/omarchy-launch-webapp"):
+        data = debugfs(disk, f"cat {path}")
+        if not data or hashlib.sha256(data).hexdigest().encode() != digests.get(path.encode()):
+            raise ValueError(f"{path} differs from the Omarchy package")
+    executable(disk, "/usr/bin/patch")
+    executable(disk, "/usr/bin/omarchy-launch-webapp")
+    print("Verified original Omarchy desktop and web launcher against the package database.")
 
 
 def main():
@@ -52,7 +74,8 @@ def main():
     archive.unpack(inputs["henge"], seed)
     disk = guest / "disk.img"
     subprocess.run(["e2fsck", "-fn", disk], check=True)
-    verify_packages(disk, out / "packages.txt", lock)
+    packages = verify_packages(disk, out / "packages.txt", lock)
+    verify_desktop(disk, packages["omarchy"])
     for name in ("Image", "henge.dtb"):
         if sources.digest(guest / name) != sources.digest(seed / name):
             raise ValueError(f"{name} differs from the pinned Henge image")

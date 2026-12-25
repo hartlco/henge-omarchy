@@ -1,4 +1,4 @@
-# Henge boots a fixed 8 GiB direct-root volume. Keep the desktop's actual
+# Henge grows the 8 GiB installer volume at boot. Keep the desktop's actual
 # pacman dependencies. Do not copy Omarchy's UEFI installer or laptop firmware.
 base sudo e2fsprogs archlinuxarm-keyring omarchy-keyring
 omarchy omarchy-settings hyprland hyprland-guiutils
@@ -19,5 +19,5 @@ wayland-utils vulkan-tools libva-utils mesa-utils vulkan-icd-loader
 # Omarchy apps and the tools behind the stock key bindings.
 folio herdr omaview omawrite omacalc omasnap omacut omarchy-power-profiles-daemon
 gvfs udisks2 qrencode libsecret gnome-keyring
-base-devel yay mise-bin lazygit tldr tree-sitter-cli
+base-devel patch yay mise-bin lazygit tldr tree-sitter-cli
 fcitx5 fcitx5-gtk fcitx5-qt woff2-font-awesome

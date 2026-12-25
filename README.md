@@ -1,14 +1,15 @@
 # Omarchy for Henge
 
 An experimental ARM64 image builder for [Henge](https://github.com/hartlco/Henge).
-It takes the [official Omarchy ARM64 ISO](https://github.com/omacom/omarchy/releases/tag/v4.6.1)
+It takes the [official Omarchy ARM64 ISO](https://github.com/omacom/omarchy/releases/tag/v4.6.3)
 and produces a bootable Henge guest with Hyprland, Quickshell, Henge Helper
 and a Metal graphics path. It runs independently of the Henge checkout.
 
 **Host compatibility** — Henge boots a Linux kernel and a raw ext4 volume
 directly. The ISO is a build input. In Henge for iPad, choose
 **Machines → Omarchy** and download or import the ZIP that matches the
-app's pinned manifest. Starting with build 254, Henge offers macOS and
+app's pinned manifest. Use henge-ngx build 272 for this 4.6.3 image.
+Starting with build 254, Henge offers macOS and
 Omarchy. It keeps existing Omarchy disks in `Application Support/Omarchy`
 and leaves older standalone Arch disks untouched.
 
@@ -64,7 +65,8 @@ own bar is at the bottom.
 | Check Henge video acceleration | `henge-video --check` |
 | Run a single incompatible GL application in software | `henge-software command` |
 
-This is a compact installation on an 8 GiB virtual disk. It keeps Omarchy's
+The installer contains an 8 GiB filesystem. Henge build 271 and later grow it
+to 64 GiB on a sparse disk at startup. The installation keeps Omarchy's
 theme system, shell, core shortcuts and a selection of applications. See
 [guest/packages.txt](guest/packages.txt) for the selection. Firefox opens web
 shortcuts in ordinary windows. Optional hardware tools, bundled development
@@ -108,7 +110,22 @@ can use Henge's labwc recovery desktop. For manual recovery, create
 `~/.config/henge-recovery` and reboot. Remove it and reboot to retry
 Omarchy. See `~/desktop.log` for the session log.
 
-## Updating
+## Updating an existing guest
+
+Back up important work outside the guest. Run `omarchy update` in a terminal.
+The guest uses Omarchy's stable ARM64 packages. The ISO pin below only affects
+new installations. If the updater needs 10 GiB free, start the guest in Henge
+build 271 or later and check `df -h /`. Check free space on the iPad as well.
+
+The image leaves Omarchy's shell and web launcher unchanged. Starting with
+build 272, Henge applies its iPad changes to copies in RAM and releases
+the originals for pacman during updates. Two Henge pacman hooks in
+`/etc/pacman.d/hooks` handle that handoff. They do nothing without the overlay.
+If a local edit or an upstream change prevents a clean patch, Henge leaves
+the installed files in use. The private compositor still depends on compatible
+Hyprland and Aquamarine libraries. Check the desktop after an upgrade.
+
+## Updating the installer
 
 1. Run `make upstream` to compare the pinned ISO with the latest stable
    Omarchy release. The check compares the GitHub release checksum with the
@@ -120,9 +137,8 @@ Omarchy. See `~/desktop.log` for the session log.
    The builder rejects incompatible compositor versions, patch failures,
    missing dependencies and invalid filesystems.
 4. Build and verify a fresh image. Test it with a new machine directory
-   before changing the host manifest. Omarchy and Arch upgrades inside
-   a running guest can replace patched QML or change the compositor ABI.
-   Back up the disk before trying them.
+   before changing the host manifest. Also check the overlay on a disk
+   upgraded from the previous release, including a reboot and `henge-check`.
 
 The [Henge ARM image](https://github.com/hartlco/Henge/releases/tag/arch-1.0.0-2)
 supplies the matching kernel, device tree, helper, GPU and video drivers,
@@ -137,7 +153,8 @@ writer, including clipped damage and multi-packet Retina frames.
 
 After a build, `make verify` reopens the finished ZIP in a fresh, offline
 Docker volume. It checks the manifest, sparse disk, ext4 filesystem and
-installed package list. It compares the kernel, device tree, Henge Helper
+installed package list. It verifies the desktop files against the Omarchy
+package checksums. It compares the kernel, device tree, Henge Helper
 and graphics and video drivers with the pinned Henge image. It needs the
 builder image and cached Henge ZIP and leaves the output untouched.
 

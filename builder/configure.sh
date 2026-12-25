@@ -24,11 +24,9 @@ install -d etc/systemd/logind.conf.d etc/systemd/sleep.conf.d
 cp /src/gpu/{display.h,viewport.c} tmp/
 chroot . gcc -std=gnu17 -Wall -Wextra -Werror -O2 -s /tmp/viewport.c -o /usr/local/lib/henge/viewport
 rm tmp/{display.h,viewport.c}
-# Keep the shell within the Metal budget and match the browser and
-# codec launchers to this image. Fail closed on incompatible upstream files.
-for project in omarchy henge; do
-    chroot . patch --batch -p1 --fuzz=0 < "/src/patches/$project.patch"
-done
+# Only the private video helper is patched on disk. Henge supplies the
+# desktop and browser changes at boot so pacman owns the original files.
+chroot . patch --batch -p1 --fuzz=0 < /src/patches/henge.patch
 for file in usr/bin/omarchy-launch-webapp usr/local/bin/henge-video; do
     test -x "$file"
     bash -n "$file"

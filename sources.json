@@ -1,9 +1,9 @@
 {
   "omarchy": {
-    "version": "4.6.1",
-    "url": "https://iso.omarchy.org/omarchy-4.6.1-aarch64.iso",
-    "sha256": "22a8bed537f8983c06c2ce262f73810ea6f382ffd48807b1df221e48e2f0c37d",
-    "bytes": 5991102464
+    "version": "4.6.3",
+    "url": "https://iso.omarchy.org/omarchy-4.6.3-aarch64.iso",
+    "sha256": "78031c1ac84db0f68f0b5b9b35c465dba4b65ff9f189263d48ef309edd2f1e2b",
+    "bytes": 5991639040
   },
   "henge": {
     "version": "arch-1.0.0-2",
